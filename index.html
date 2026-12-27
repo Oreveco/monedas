@@ -137,6 +137,9 @@ button svg,.boton svg{width:1.5rem;height:1.5rem}
 @keyframes gira{to{transform:rotateY(360deg)}}
 .dato{max-width:22rem;margin:1rem auto 0;padding:1rem;border-radius:.9rem;background:rgba(255,255,255,.13);min-height:6.6rem;display:grid;align-content:center}
 .ejemplo{background:#FFE27A;padding:.7rem 1rem;border-radius:.6rem;font-weight:700}
+.guardar{gap:.85rem;padding:1rem;border-radius:1rem;background:#DCE6F5}
+.cupo{display:flex;align-items:center;justify-content:center;gap:.6rem;text-align:center}
+.cupo b{flex:none;display:grid;place-items:center;min-width:2.7rem;height:2.7rem;padding:0 .4rem;border-radius:2rem;background:linear-gradient(160deg,#FFE6A3,var(--oro) 75%);box-shadow:inset 0 0 0 2px #A86C15;color:#2C1A02;font:400 1.3rem/1 var(--titulo)}
 .centro{text-align:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -149,6 +152,7 @@ button svg,.boton svg{width:1.5rem;height:1.5rem}
 <g id="i-foto" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 17l5-5 4 4 3-3 4 4"/></g>
 <g id="i-mas" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></g>
 <g id="i-voz" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 9a4 4 0 010 6M19 6.5a8 8 0 010 11"/></g>
+<g id="i-baja" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/></g>
 <g id="i-env" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M21 3L3 11l7 3 3 7z"/><path d="M21 3L10 14"/></g>
 </defs></svg>
 <main>
@@ -168,6 +172,7 @@ button svg,.boton svg{width:1.5rem;height:1.5rem}
     </label>
   </div>
   <div class="hoja">
+    <p class="cupo" data-cupo role="status" hidden></p>
     <input type="file" accept="image/*" multiple id="galeria">
     <label class="boton" for="galeria"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-foto"/></svg>Usar fotos que ya tengo</label>
     <div id="guardadas" class="bloque" hidden>
@@ -205,9 +210,10 @@ button svg,.boton svg{width:1.5rem;height:1.5rem}
 </section>
 
 <section id="fallo" hidden>
-  <div class="pano"><h1>No se pudo revisar</h1></div>
+  <div class="pano"><h1 id="f-titulo"></h1></div>
   <div class="hoja">
     <p id="f-texto" role="alert"></p>
+    <button class="principal" id="b-avisar" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-env"/></svg>Avisar a Orlando</button>
     <button class="principal" id="b-reintentar">Intentar de nuevo</button>
     <button data-inicio>Volver al inicio</button>
   </div>
@@ -231,6 +237,11 @@ button svg,.boton svg{width:1.5rem;height:1.5rem}
       <p>En eBay te muestro solo lo ya vendido. No hagas caso de lo que piden algunos vendedores.</p>
       <a class="boton" id="l-ebay" target="_blank" rel="noopener">Ya vendidas en eBay</a>
       <a class="boton" id="l-cat" target="_blank" rel="noopener">Buscar en Google</a></div>
+    <div class="bloque guardar"><h2>¿Quieres guardar esta información?</h2>
+      <button id="b-pdf"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-baja"/></svg>Descargar en PDF</button>
+      <button id="b-pdf-enviar"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#i-env"/></svg>Enviar PDF por WhatsApp</button>
+      <p id="r-pdf" role="status" hidden></p></div>
+    <p class="cupo" data-cupo hidden></p>
     <button class="simple" id="b-borrar">Borrar esta pieza</button>
   </div>
   <div class="barra">
@@ -307,7 +318,6 @@ function revisar(){
   $("t-revisar").textContent = fotos.length > 1 ? "¿Se ven bien las fotos?" : "¿Se ve bien la foto?";
   $("otro").hidden = fotos.length >= MAX_FOTOS;
   $("b-quitar").hidden = fotos.length < 2;
-  $("b-reintentar").hidden = false;
   ver("revisar");
 }
 async function recibir(input, nueva){
@@ -326,9 +336,7 @@ async function recibir(input, nueva){
   }
   if (fotos.length) return revisar();
   if (mal) {
-    $("b-reintentar").hidden = true;
-    $("f-texto").textContent = "Esa foto no se pudo abrir. Vuelve al inicio y toma otra.";
-    ver("fallo");
+    fallo("Esa foto no se pudo abrir. Vuelve al inicio y toma otra.", false);
   }
 }
 $("camara").onchange  = e => recibir(e.target, true);
@@ -355,7 +363,40 @@ async function consultar(){
   } finally { clearTimeout(t); }
 }
 
+/* Cuántas piezas quedan hoy (se comparte entre todos los teléfonos) */
+function ponerCupo(n, saldo){
+  if (saldo === false) {
+    document.querySelectorAll("[data-cupo]").forEach(e => { e.textContent = "Hay que recargar el saldo. Avísale a Orlando."; e.hidden = false; });
+    return;
+  }
+  if (typeof n !== "number") return;
+  document.querySelectorAll("[data-cupo]").forEach(e => {
+    const b = document.createElement("b"); b.textContent = n;
+    e.replaceChildren(...(n ? [b, n === 1 ? "consulta te queda hoy" : "consultas te quedan hoy"]
+                            : ["Por hoy ya no quedan. Mañana puedes seguir."]));
+    e.hidden = false;
+  });
+}
+function pedirCupo(){
+  if (!URL_PUENTE) return;
+  fetch(URL_PUENTE, { method:"POST", headers:{ "Content-Type":"text/plain;charset=utf-8" }, body: JSON.stringify({ clave:CLAVE, cupo:true }) })
+    .then(r => r.json()).then(d => ponerCupo(d.quedan, d.saldo)).catch(() => {});
+}
+
+const AVISO = "Hola Orlando, se acabó el saldo de la página de las monedas y estampillas. Hay que recargarlo, o subir el tope del mes, en https://aistudio.google.com";
+$("b-avisar").onclick = async () => {
+  try { if (navigator.share) return await navigator.share({ text:AVISO }); } catch(e) { if (e.name === "AbortError") return; }
+  location.href = "https://wa.me/?text=" + encodeURIComponent(AVISO);
+};
+function fallo(texto, reintentar, saldo){
+  $("f-titulo").textContent = saldo ? "Hay que recargar el saldo" : "No se pudo revisar";
+  $("f-texto").textContent = texto;
+  $("b-avisar").hidden = !saldo;
+  $("b-reintentar").hidden = !reintentar;
+  ver("fallo");
+}
 const FALLOS = {
+  saldo:"La página está bien, solo se acabó el saldo. Avísale a Orlando y, cuando recargue, puedes seguir. Tus piezas siguen guardadas.",
   clave:"Este enlace no está completo. Abre el enlace original que te enviaron.",
   limite:"Por hoy ya revisaste todas las piezas del día. Mañana puedes seguir.",
   ocupado:"Hay mucha gente usando el servicio. Espera un minuto e intenta de nuevo."
@@ -365,17 +406,16 @@ async function analizar(){
   ver("espera");
   let d;
   try { d = await consultar(); } catch(e) { d = { error:"red" }; }
+  ponerCupo(d.quedan, d.saldo); delete d.quedan; delete d.saldo;
   const seFue = mio !== turno;   // volvió al inicio mientras esperaba
   if (seFue && (d.error || !d.reconocida)) return;
   if (d.error) {
-    $("f-texto").textContent = FALLOS[d.error] || (navigator.onLine === false
+    return fallo(FALLOS[d.error] || (navigator.onLine === false
       ? "No hay internet. Revisa la conexión e intenta de nuevo."
-      : "No llegó la respuesta. Revisa el internet e intenta de nuevo.");
-    return ver("fallo");
+      : "No llegó la respuesta. Revisa el internet e intenta de nuevo."), d.error !== "saldo", d.error === "saldo");
   }
   if (!d.reconocida) {
-    $("f-texto").textContent = d.resumen || "No se distingue bien la pieza. Toma la foto más de cerca, con buena luz.";
-    return ver("fallo");
+    return fallo(d.resumen || "No se distingue bien la pieza. Toma la foto más de cerca, con buena luz.", true);
   }
   const chicas = await Promise.all(mias.map(f => reducir(f, 480)));
   const p = { id:Date.now(), d, fotos:chicas };
@@ -392,6 +432,7 @@ const origen = d => [d.pais, d.anio].filter(Boolean).join(", ");
 function mostrar(p){
   actual = p; const d = p.d;
   $("r-ejemplo").hidden = !d.ejemplo;
+  avisoPDF("");
   $("r-nombre").textContent = d.nombre;
   $("r-origen").textContent = origen(d);
   pintarFotos($("r-fotos"), p.fotos);
@@ -442,6 +483,99 @@ function hallazgo(p){
   $("r-hallazgo").textContent = p.tiene.length ? "Puede que valga más. Envíasela a alguien que sepa antes de venderla." : "";
   $("r-hallazgo").hidden = !p.tiene.length;
 }
+
+/* Ficha en PDF: se dibuja en el propio teléfono, sin gastar consultas ni saldo */
+async function fichaPDF(p){
+  const d = p.d, k = precio(d), A = 1240, H = 1754, M = 90, W = A - 2 * M;
+  const T = '"Bree Serif",Georgia,serif', X = '"Atkinson Hyperlegible",Arial,sans-serif';
+  await Promise.all([`400 40px ${T}`, `400 40px ${X}`, `700 40px ${X}`].map(f => document.fonts.load(f))).catch(() => {});
+  const ims = await Promise.all(p.fotos.map(f => new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = f; })));
+  const c = document.createElement("canvas"), x = c.getContext("2d");
+  let y;
+  const lineas = (t, ancho) => String(t).split("\n").flatMap(parrafo => {
+    const r = []; let l = "";
+    for (const w of parrafo.split(/\s+/).filter(Boolean)) { if (l && x.measureText(l + " " + w).width > ancho) { r.push(l); l = w; } else l = l ? l + " " + w : w; }
+    return l ? [...r, l] : r;
+  });
+  const escribir = (t, letra, tam, color, izq = M, ancho = W) => {
+    if (!t) return;
+    x.font = letra.replace("#", tam); x.fillStyle = color;
+    for (const l of lineas(t, ancho)) { y += tam * 1.34; x.fillText(l, izq, y - tam * .34); }
+  };
+  const TIT = `400 #px ${T}`, NOR = `400 #px ${X}`, NEG = `700 #px ${X}`, tinta = "#13203A", suave = "#465573";
+  const cuerpo = () => {
+    y = 0;
+    escribir(d.nombre, TIT, 62, tinta); escribir(origen(d), NOR, 34, suave); y += 26;
+    const g = 20, an = Math.min(460, (W - g * (ims.length - 1)) / ims.length), al = ims.length > 2 ? 250 : 360;
+    ims.forEach((i, n) => {
+      const e = Math.min((an - 24) / i.width, (al - 24) / i.height), ix = M + n * (an + g);
+      x.fillStyle = "#E4EAF3"; x.fillRect(ix, y, an, al);
+      x.drawImage(i, ix + (an - i.width * e) / 2, y + (al - i.height * e) / 2, i.width * e, i.height * e);
+    });
+    y += al + 34;
+    // precio: se mide primero para pintar el fondo del tamaño justo
+    const caja = () => { y += 24; escribir("Precio orientativo", NOR, 30, "#2C1A02", M + 34, W - 68); escribir(k.precio, TIT, 56, "#2C1A02", M + 34, W - 68); escribir(k.detalle, NOR, 31, "#2C1A02", M + 34, W - 68); y += 26; };
+    const y0 = y; caja(); const y1 = y;
+    x.fillStyle = "#F3CC74"; x.fillRect(M, y0, W, y1 - y0); x.fillStyle = "#B9781A"; x.fillRect(M, y0, 12, y1 - y0);
+    y = y0; caja();
+    if (k.fuentes.length) { y += 8; escribir("Mirado en: " + k.fuentes.map(f => f.titulo).join(", "), NOR, 26, suave); }
+    y += 24; escribir(d.resumen, NOR, 33, tinta);
+    if (VEREDICTO[d.revisar]) { y += 26; escribir("¿Vale la pena revisarla? " + VEREDICTO[d.revisar], TIT, 40, tinta); escribir(d.consejo, NOR, 33, tinta); }
+    const lista = (titulo, l, marca) => {
+      if (!l || !l.length) return;
+      y += 26; escribir(titulo, TIT, 40, tinta); y += 4;
+      l.forEach(t => { const si = marca && (p.tiene || []).includes(t), yy = y;
+        escribir((si ? "Sí lo tiene: " : "") + t, si ? NEG : NOR, 33, tinta, M + 52, W - 52);
+        x.lineWidth = 4; x.strokeStyle = x.fillStyle = marca ? "#17305E" : "#B9C6DB";
+        if (marca) { x.beginPath(); x.arc(M + 18, yy + 22, 14, 0, 7); si ? x.fill() : x.stroke(); } else x.fillRect(M + 4, yy + 20, 28, 5);
+        y += 6; });
+    };
+    lista("Mirar con lupa", d.mirar, true); lista("Esto no le da más valor", d.ignorar, false);
+    y += 28; escribir("Es una orientación hecha con fotos y precios de internet, no una tasación. No la limpies ni la pulas: pierde valor.", NOR, 27, suave);
+    return y;
+  };
+  c.width = A; c.height = H;
+  const alto = cuerpo(), arriba = 190, e = Math.min(1, (H - arriba - 60) / alto);   // si es largo, se ajusta a una hoja
+  x.fillStyle = "#fff"; x.fillRect(0, 0, A, H);
+  x.fillStyle = "#17305E"; x.fillRect(0, 0, A, 120);
+  for (let i = -1, n = 0; i * 30 < A; i++, n++) { x.fillStyle = ["#B3261E", "#fff", "#2F62B5", "#fff"][n % 4]; x.beginPath(); x.moveTo(i * 30 + 10, 120); x.lineTo(i * 30 + 40, 120); x.lineTo(i * 30 + 30, 138); x.lineTo(i * 30, 138); x.fill(); }
+  x.font = `400 44px ${T}`; x.fillStyle = "#fff"; x.fillText("Colección de " + NOMBRE, M, 76);
+  x.font = `400 28px ${X}`; x.textAlign = "right"; x.fillText(new Date(p.id).toLocaleDateString("es-VE", { day:"numeric", month:"long", year:"numeric" }), A - M, 74); x.textAlign = "left";
+  x.save(); x.translate((A - A * e) / 2, arriba); x.scale(e, e); cuerpo(); x.restore();
+
+  // un PDF de una hoja A4 con la ficha como imagen
+  const jpg = Uint8Array.from(atob(c.toDataURL("image/jpeg", .9).split(",")[1]), q => q.charCodeAt(0));
+  const enc = new TextEncoder(), partes = [], pos = []; let largo = 0;
+  const pon = q => { const b = typeof q === "string" ? enc.encode(q) : q; partes.push(b); largo += b.length; };
+  const obj = (n, ...q) => { pos[n] = largo; pon(n + " 0 obj\n"); q.forEach(pon); pon("\nendobj\n"); };
+  const dibujo = "q 595 0 0 842 0 0 cm /I Do Q";
+  pon("%PDF-1.4\n");
+  obj(1, "<</Type/Catalog/Pages 2 0 R>>");
+  obj(2, "<</Type/Pages/Kids[3 0 R]/Count 1>>");
+  obj(3, "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</XObject<</I 4 0 R>>>>/Contents 5 0 R>>");
+  obj(4, `<</Type/XObject/Subtype/Image/Width ${A}/Height ${H}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n`, jpg, "\nendstream");
+  obj(5, `<</Length ${dibujo.length}>>\nstream\n${dibujo}\nendstream`);
+  const tabla = largo;
+  pon("xref\n0 6\n0000000000 65535 f \n" + [1,2,3,4,5].map(n => String(pos[n]).padStart(10, "0") + " 00000 n \n").join("") + `trailer\n<</Size 6/Root 1 0 R>>\nstartxref\n${tabla}\n%%EOF`);
+  const nombre = [d.nombre, d.anio].filter(Boolean).join(" ").replace(/[^\p{L}\p{N} ._-]/gu, "").trim().slice(0, 60) || "pieza";
+  return new File(partes, nombre + ".pdf", { type:"application/pdf" });
+}
+function descargar(f){
+  const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+const avisoPDF = t => { $("r-pdf").textContent = t; $("r-pdf").hidden = !t; };
+$("b-pdf").onclick = async () => {
+  try { descargar(await fichaPDF(actual)); avisoPDF("Listo. La ficha está en las descargas de tu teléfono."); }
+  catch(e) { avisoPDF("No se pudo crear la ficha. Intenta de nuevo."); }
+};
+$("b-pdf-enviar").onclick = async () => {
+  try {
+    const f = await fichaPDF(actual);
+    if (navigator.canShare && navigator.canShare({ files:[f] })) return await navigator.share({ files:[f] });
+    descargar(f); avisoPDF("Este teléfono no deja enviarla desde aquí. Está en tus descargas: envíala desde WhatsApp como documento.");
+  } catch(e) { if (e.name !== "AbortError") avisoPDF("No se pudo enviar. Intenta de nuevo."); }
+};
 
 /* Leer en voz alta, con la voz del propio teléfono */
 const voz = window.speechSynthesis;
@@ -498,6 +632,7 @@ ponerLetra();
 async function inicio(todas){
   turno++;
   ver("inicio");
+  pedirCupo();
   const l = await leer(), n = todas === true ? l.length : 15;
   $("guardadas").hidden = !l.length;
   $("b-todas").hidden = l.length <= n;
